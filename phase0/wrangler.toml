@@ -1,0 +1,6 @@
+name = "kite-kline"
+type = "webpack"
+webpack_config = "webpack.config.js"
+
+[site]
+bucket = "."
