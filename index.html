@@ -2,719 +2,781 @@
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🪁 K线风筝 · Phase 1 — 主力控盘</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>🪁 K线风筝 · Phase 2</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body {
-    background:#080c14;
-    color:#e0e0e0;
-    font-family:'PingFang SC','Microsoft YaHei',sans-serif;
-    display:flex; flex-direction:column; align-items:center;
-    min-height:100vh; overflow:hidden; user-select:none;
+  html, body { width:100%; height:100%; overflow:hidden; background:#060912; }
+  body { display:flex; flex-direction:column; font-family:'PingFang SC','Microsoft YaHei',sans-serif; }
+
+  #hud {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 16px; background:rgba(6,9,18,0.9);
+    border-bottom:1px solid rgba(255,215,0,0.1);
+    z-index:10; flex-shrink:0;
   }
-  #header {
-    display:flex; align-items:center; justify-content:center;
-    gap:16px; margin:10px 0 6px;
+  #title { font-size:16px; color:#ffd700; letter-spacing:3px; }
+  #price-display { font-size:20px; font-weight:bold; font-family:'Courier New',monospace; }
+  #price-up { color:#ff4444; }
+  #price-down { color:#00cccc; }
+
+  #main {
+    flex:1; position:relative; overflow:hidden;
+    background:linear-gradient(180deg,#060912 0%,#0a1020 60%,#06090f 100%);
   }
-  #title {
-    font-size:17px; color:#ffd700; letter-spacing:3px;
-    text-shadow:0 0 20px rgba(255,215,0,0.5);
+
+  #chart { position:absolute; top:0; left:0; width:100%; height:100%; }
+
+  /* HUD底部 */
+  #bottom-hud {
+    display:flex; align-items:center; justify-content:center; gap:24px;
+    padding:8px 16px; background:rgba(6,9,18,0.95);
+    border-top:1px solid rgba(255,215,0,0.08);
+    z-index:10; flex-shrink:0;
   }
-  #mode-tag {
-    font-size:11px; color:#00ffcc; letter-spacing:2px;
-    border:1px solid rgba(0,255,204,0.3); padding:2px 8px; border-radius:10px;
-  }
-  #gameArea {
-    display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr;
-    gap:6px; padding:0 6px;
-  }
-  .panel {
-    border:1px solid rgba(255,215,0,0.12); border-radius:6px;
-    position:relative; overflow:hidden;
-    background:linear-gradient(180deg, #080c14 0%, #0a1020 100%);
-  }
-  .panel-label {
-    position:absolute; top:4px; left:8px; z-index:10;
-    font-size:10px; color:rgba(255,215,0,0.5); letter-spacing:1px;
-  }
-  .panel-canvas { width:100%; height:100%; display:block; }
-  #footer {
-    margin-top:6px; font-size:12px; color:rgba(255,255,255,0.3);
-    text-align:center; letter-spacing:1px;
-  }
-  #wind-bar {
+  .hud-stat { text-align:center; }
+  .hud-stat-label { font-size:10px; color:rgba(255,255,255,0.35); letter-spacing:1px; }
+  .hud-stat-val { font-size:14px; color:#ffd700; font-family:'Courier New',monospace; }
+
+  #wind-ctrl {
     display:flex; align-items:center; gap:8px;
-    margin-top:4px; font-size:12px; color:#00ffcc;
+    font-size:12px; color:#00ffcc;
   }
-  #wind-strength-bar {
-    width:120px; height:6px; background:rgba(255,255,255,0.1);
-    border-radius:3px; overflow:hidden;
+  #wind-bar-bg {
+    width:80px; height:8px; background:rgba(255,255,255,0.1); border-radius:4px;
   }
-  #wind-fill {
-    height:100%; width:0%;
-    background:linear-gradient(90deg,#4ecdc4,#ff6b6b);
-    border-radius:3px; transition:width 0.1s;
+  #wind-bar-fill {
+    height:100%; border-radius:4px;
+    background:linear-gradient(90deg,#00ffcc,#ff6b6b);
+    transition:width 0.1s;
+  }
+
+  #hint {
+    position:fixed; bottom:60px; left:50%; transform:translateX(-50%);
+    font-size:11px; color:rgba(255,255,255,0.25); letter-spacing:1px;
+    pointer-events:none;
+  }
+
+  /* 断绳闪屏 */
+  #flash {
+    position:fixed; top:0; left:0; width:100%; height:100%;
+    pointer-events:none; opacity:0;
+    background:rgba(255,215,0,0.15);
+    transition:opacity 0.05s; z-index:20;
   }
 </style>
 </head>
 <body>
 
-<div id="header">
+<div id="hud">
   <div id="title">🪁 K线风筝</div>
-  <div id="mode-tag">主力控盘模式</div>
+  <div id="price-display">
+    <span id="price-val">100.00</span>
+    <span id="price-chg" style="font-size:13px;margin-left:8px"></span>
+  </div>
+  <div style="font-size:11px;color:rgba(255,255,255,0.3)">主力控盘</div>
 </div>
 
-<div id="gameArea">
-  <div class="panel" id="p1">
-    <div class="panel-label">1分钟</div>
-    <canvas class="panel-canvas" id="c1"></canvas>
+<div id="main">
+  <canvas id="chart"></canvas>
+</div>
+
+<div id="bottom-hud">
+  <div class="hud-stat">
+    <div class="hud-stat-label">风力</div>
+    <div class="hud-stat-val" id="wind-val">0.0</div>
   </div>
-  <div class="panel" id="p2">
-    <div class="panel-label">5分钟</div>
-    <canvas class="panel-canvas" id="c2"></canvas>
+  <div class="hud-stat">
+    <div class="hud-stat-label">MA20</div>
+    <div class="hud-stat-val" id="ma20-val">—</div>
   </div>
-  <div class="panel" id="p3">
-    <div class="panel-label">15分钟</div>
-    <canvas class="panel-canvas" id="c3"></canvas>
+  <div class="hud-stat">
+    <div class="hud-stat-label">偏离度</div>
+    <div class="hud-stat-val" id="dev-val">—</div>
   </div>
-  <div class="panel" id="p4">
-    <div class="panel-label">1小时</div>
-    <canvas class="panel-canvas" id="c4"></canvas>
+  <div class="hud-stat">
+    <div class="hud-stat-label">断绳</div>
+    <div class="hud-stat-val" id="break-val" style="color:#ffd700">0</div>
+  </div>
+  <div id="wind-ctrl">
+    💨 <div id="wind-bar-bg"><div id="wind-bar-fill" style="width:0%"></div></div>
   </div>
 </div>
 
-<div id="wind-bar">
-  💨 风力: <div id="wind-strength-bar"><div id="wind-fill"></div></div>
-  <span id="wind-val">0.0</span>
-  | <span id="price-tag">—</span>
-  | <span id="break-tag">断绳: 0</span>
-</div>
-<div id="footer">↑/W 做多 &nbsp;|&nbsp; ↓/S 做空 &nbsp;|&nbsp; R 重置 &nbsp;|&nbsp; 感受主力控盘的魅力</div>
+<div id="hint">↑/W 做多 &nbsp;|&nbsp; ↓/S 做空 &nbsp;|&nbsp; 鼠标/手指拖拽控制风向</div>
+<div id="flash"></div>
 
 <script>
 // ═══════════════════════════════════════════════════════════════
-// 🪁 K线风筝 Phase 1 — 四窗口主力控盘版
-// 核心升级：四窗口联动 + 真实风筝视觉 + 风粒子系统 + 均线牵引绳
+// 🪁 K线风筝 Phase 2
+// 核心：1条均线 + 真实菱形风筝 + 主力控盘体验
 // ═══════════════════════════════════════════════════════════════
 
-const panels = [
-  { id:'c1', name:'1分钟', period:1,  speed:1.0,  color:'#ff6b6b', history:[] },
-  { id:'c2', name:'5分钟', period:5,  speed:0.4,  color:'#4ecdc4', history:[] },
-  { id:'c3', name:'15分钟', period:15, speed:0.2,  color:'#ffe66d', history:[] },
-  { id:'c4', name:'1小时', period:60, speed:0.08, color:'#c792ea', history:[] },
-];
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+let W, H;
 
-// ── 全局风筝状态（跨周期共享主力意图）────────────────────────
-const globalKite = {
-  wind: 0,       // -1~1，做空到做多
+const MAX_BARS = 120;   // K线柱数量
+const MAX_HISTORY = 200; // 历史数据点
+
+// ── 全局状态 ─────────────────────────────────────────────────
+const state = {
+  wind: 0,          // -1 ~ 1
   windTarget: 0,
+  windHold: 0,      // 持续按住键时累加
   price: 100,
   vprice: 0,
+  basePrice: 100,
   breakCount: 0,
-  breakFlash: 0,
-  trail: [],
+  flashAlpha: 0,
+  time: 0,
+  ma20: null,
+  lastBreakTime: 0,
+  phase: 'free',   // 'free' | 'build' | 'pump' | 'dump'
 };
 
-// ── 风粒子系统（全局）────────────────────────────────────────
-const windParticles = [];
-const MAX_WP = 120;
+// ── K线历史 ─────────────────────────────────────────────────
+const candles = []; // { open, high, low, close, vol }
+let lastCandleTime = 0;
 
-function spawnWindParticles(strength) {
-  if (Math.abs(strength) < 0.05) return;
-  const dir = strength > 0 ? -1 : 1; // 做多=向上，做空=向下
-  const count = Math.min(Math.abs(strength) * 8, 12);
-  for (let i = 0; i < count; i++) {
-    windParticles.push({
-      x: Math.random() * 900,
-      y: dir > 0 ? 560 : 0,
-      vx: (Math.random() - 0.5) * 1.5,
-      vy: dir * (1.5 + Math.random() * 3),
-      life: 1.0,
-      decay: 0.02 + Math.random() * 0.02,
-      size: 1 + Math.random() * 2,
-      color: strength > 0 ? 'rgba(255,107,107,' : 'rgba(78,205,196,',
-    });
+function newCandle(close) {
+  candles.push({ open: close, high: close, low: close, close, vol: 0 });
+  if (candles.length > MAX_BARS) candles.shift();
+}
+
+function updateCandles() {
+  const now = Date.now();
+  // 每200ms更新一根K线
+  if (now - lastCandleTime > 200) {
+    lastCandleTime = now;
+    const close = state.price;
+    if (candles.length === 0) {
+      newCandle(close);
+    } else {
+      const c = candles[candles.length - 1];
+      c.high = Math.max(c.high, close);
+      c.low = Math.min(c.low, close);
+      c.close = close;
+      c.vol += Math.abs(state.vprice) + Math.random() * 0.5;
+    }
   }
 }
 
-function updateWindParticles() {
-  for (let i = windParticles.length - 1; i >= 0; i--) {
-    const p = windParticles[i];
-    p.x += p.vx;
-    p.y += p.vy;
-    p.life -= p.decay;
-    if (p.life <= 0) windParticles.splice(i, 1);
-  }
-  if (windParticles.length > MAX_WP) {
-    windParticles.splice(0, windParticles.length - MAX_WP);
-  }
+// ── 价格→屏幕映射 ────────────────────────────────────────────
+function priceToY(price) {
+  const range = 8;
+  return H - (H * 0.15) - ((price - (state.basePrice - range)) / (range * 2)) * (H * 0.7);
 }
 
-// ── 断绳爆发特效（全局）──────────────────────────────────────
-const burstParticles = [];
-
-function spawnBurst(x, y, color) {
-  for (let i = 0; i < 50; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 2 + Math.random() * 8;
-    burstParticles.push({
-      x, y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      life: 1.0,
-      decay: 0.018 + Math.random() * 0.02,
-      size: 2 + Math.random() * 5,
-      color,
-    });
-  }
-  // 环形冲击波
-  for (let i = 0; i < 24; i++) {
-    const angle = (i / 24) * Math.PI * 2;
-    burstParticles.push({
-      x, y,
-      vx: Math.cos(angle) * 12,
-      vy: Math.sin(angle) * 12,
-      life: 1.0,
-      decay: 0.045,
-      size: 5,
-      color,
-      ring: true,
-    });
-  }
+function yToPrice(y) {
+  const range = 8;
+  return state.basePrice - range + ((H - (H * 0.15) - y) / (H * 0.7)) * (range * 2);
 }
 
-function updateBurst() {
-  for (let i = burstParticles.length - 1; i >= 0; i--) {
-    const p = burstParticles[i];
-    p.x += p.vx;
-    p.y += p.vy;
-    p.vx *= 0.94;
-    p.vy *= 0.94;
-    p.life -= p.decay;
-    if (p.life <= 0) burstParticles.splice(i, 1);
-  }
+// ── 均线计算 ─────────────────────────────────────────────────
+function calcMA20() {
+  if (candles.length < 20) return null;
+  const slice = candles.slice(-20);
+  return slice.reduce((s, c) => s + c.close, 0) / 20;
 }
 
-// ── 均线配置（各周期不同参数）────────────────────────────────
-function getMAConfigs(panelSpeed) {
-  const scale = 1 / panelSpeed;
-  return [
-    { name:'MA5',  ma:5,  color:'#ff6b6b', tension:0.85, width:1.8 },
-    { name:'MA10', ma:10, color:'#4ecdc4', tension:0.7,  width:2.2 },
-    { name:'MA20', ma:20, color:'#ffe66d', tension:0.55, width:2.6 },
-  ];
-}
-
-function calcMA(history, period) {
-  if (history.length < period) return null;
-  const slice = history.slice(-period);
-  return slice.reduce((a, b) => a + b, 0) / slice.length;
-}
-
-// ── 价格→屏幕坐标映射（各面板独立）───────────────────────────
-function priceToY(price, H, basePrice) {
-  const range = 12;
-  return H * 0.78 - ((price - (basePrice - range)) / (range * 2)) * H * 0.8;
-}
-
-// ── 绘制背景（市场氛围）──────────────────────────────────────
-function drawBg(ctx, W, H, basePrice) {
-  // 背景渐变
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#06091a');
-  bg.addColorStop(1, '#0a1020');
-  ctx.fillStyle = bg;
+// ── 绘制背景 ─────────────────────────────────────────────────
+function drawBackground() {
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#060912');
+  grad.addColorStop(0.6, '#080d1a');
+  grad.addColorStop(1, '#060912');
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
-  // 网格线
+  // 网格
   ctx.strokeStyle = 'rgba(255,215,0,0.04)';
   ctx.lineWidth = 1;
-  for (let i = 1; i < 8; i++) {
+  for (let i = 1; i <= 8; i++) {
     const y = (H / 8) * i;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
   }
-  for (let i = 1; i < 12; i++) {
-    const x = (W / 12) * i;
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-  }
 
-  // 基准线（basePrice）
-  const baseY = priceToY(basePrice, H, basePrice);
-  ctx.strokeStyle = 'rgba(255,215,0,0.15)';
-  ctx.setLineDash([4, 6]);
+  // 基准价线
+  const baseY = priceToY(state.basePrice);
+  ctx.strokeStyle = 'rgba(255,215,0,0.12)';
+  ctx.setLineDash([6, 8]);
   ctx.beginPath(); ctx.moveTo(0, baseY); ctx.lineTo(W, baseY); ctx.stroke();
   ctx.setLineDash([]);
-  ctx.fillStyle = 'rgba(255,215,0,0.3)';
+  ctx.fillStyle = 'rgba(255,215,0,0.25)';
   ctx.font = '9px monospace';
-  ctx.fillText(basePrice.toFixed(2), 4, baseY - 3);
+  ctx.fillText('基准 ' + state.basePrice.toFixed(2), 4, baseY - 4);
 }
 
-// ── 绘制均线牵引绳（弧线 + 弹性视觉）─────────────────────────
-function drawRope(ctx, anchorX, anchorY, kiteX, kiteY, cfg, tension) {
+// ── 绘制K线（蜡烛图）────────────────────────────────────────
+function drawCandles() {
+  if (candles.length < 2) return;
+  const barW = Math.max(2, (W * 0.85) / MAX_BARS);
+  const startX = W * 0.08;
+
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const x = startX + i * barW;
+    const isUp = c.close >= c.open;
+    const color = isUp ? '#ff4444' : '#00b8b8';
+
+    // 影线（上下影线）
+    const highY = priceToY(c.high);
+    const lowY = priceToY(c.low);
+    const openY = priceToY(c.open);
+    const closeY = priceToY(c.close);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(x + barW / 2, highY);
+    ctx.lineTo(x + barW / 2, lowY);
+    ctx.stroke();
+
+    // 实体
+    const bodyTop = Math.min(openY, closeY);
+    const bodyH = Math.max(1, Math.abs(closeY - openY));
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, bodyTop, barW - 1, bodyH);
+
+    // 边框高光
+    ctx.globalAlpha = 0.3;
+    ctx.strokeStyle = isUp ? '#ff8866' : '#44dddd';
+    ctx.lineWidth = 0.5;
+    ctx.strokeRect(x, bodyTop, barW - 1, bodyH);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ── 绘制MA20均线 ─────────────────────────────────────────────
+function drawMA20() {
+  const ma = calcMA20();
+  if (ma == null) return;
+  state.ma20 = ma;
+
+  const maY = priceToY(ma);
+  const barW = Math.max(2, (W * 0.85) / MAX_BARS);
+  const startX = W * 0.08;
+  const lastIdx = candles.length - 1;
+  const maX = startX + lastIdx * barW;
+
+  // MA20 直线
+  ctx.strokeStyle = '#ffe66d';
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.6;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(0, maY);
+  ctx.lineTo(W * 0.85, maY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 锚点
+  ctx.beginPath();
+  ctx.arc(W * 0.85, maY, 3, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffe66d';
+  ctx.fill();
+
+  // 标签
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#ffe66d';
+  ctx.font = 'bold 11px monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText('MA20:' + ma.toFixed(2), W * 0.85 - 4, maY - 6);
+  ctx.textAlign = 'left';
+
+  return maY;
+}
+
+// ── 风筝绳（均线牵引）────────────────────────────────────────
+function drawKiteRope(maY) {
+  if (maY == null) return;
+  const kiteX = W * 0.5;
+  const kiteY = priceToY(state.price);
+  const anchorX = W * 0.85;
+  const anchorY = maY;
+
   const dx = kiteX - anchorX;
   const dy = kiteY - anchorY;
   const dist = Math.sqrt(dx * dx + dy * dy);
-  const sag = dist * 0.12 + tension * 20;
+  const tension = Math.min(dist / (W * 0.3), 1);
+
+  // 弧线（悬链线效果）
   const midX = (anchorX + kiteX) / 2;
+  const sag = dist * 0.15 + tension * 30;
   const midY = (anchorY + kiteY) / 2 + sag;
 
+  // 发光绳索
   ctx.save();
-  ctx.strokeStyle = cfg.color;
-  ctx.lineWidth = cfg.width;
+  ctx.strokeStyle = '#ffe66d';
+  ctx.lineWidth = 1.5 + tension * 1.5;
   ctx.globalAlpha = 0.5 + tension * 0.5;
-  ctx.shadowBlur = 6 + tension * 15;
-  ctx.shadowColor = cfg.color;
+  ctx.shadowBlur = 6 + tension * 20;
+  ctx.shadowColor = '#ffe66d';
+  ctx.setLineDash([]);
 
   ctx.beginPath();
   ctx.moveTo(anchorX, anchorY);
   ctx.quadraticCurveTo(midX, midY, kiteX, kiteY);
   ctx.stroke();
 
-  // 锚点
-  ctx.beginPath();
-  ctx.arc(anchorX, anchorY, 3, 0, Math.PI * 2);
-  ctx.fillStyle = cfg.color;
-  ctx.globalAlpha = 0.8;
-  ctx.fill();
-
-  // 张力警报：紧绷时白色闪烁
-  if (tension > 0.7) {
-    ctx.globalAlpha = (tension - 0.7) * 3 * (0.5 + 0.5 * Math.sin(Date.now() * 0.02));
+  // 紧绷时白色高亮
+  if (tension > 0.65) {
+    const pulse = 0.5 + 0.5 * Math.sin(Date.now() * 0.02);
+    ctx.globalAlpha = (tension - 0.65) * 3 * pulse;
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 0.8;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
     ctx.moveTo(anchorX, anchorY);
     ctx.quadraticCurveTo(midX, midY, kiteX, kiteY);
     ctx.stroke();
-    ctx.setLineDash([]);
   }
 
   ctx.restore();
 }
 
-// ── 绘制风筝（真实风筝造型 + 尾翼飘带）───────────────────────
-function drawKite(ctx, x, y, price, basePrice, vprice, W, H, time) {
-  const isUp = price >= basePrice;
+// ── 真实菱形风筝 ─────────────────────────────────────────────
+function drawKite(x, y, price, vprice) {
+  const isUp = price >= state.basePrice;
   const speed = Math.abs(vprice);
-  const kiteColor = isUp ? '#ff4444' : '#00cccc';
-  const kiteGlow = isUp ? 'rgba(255,68,68,0.5)' : 'rgba(0,204,204,0.5)';
+  const time = state.time;
 
   ctx.save();
   ctx.translate(x, y);
 
-  // 飞行倾斜（根据速度方向）
-  const tilt = Math.atan2(vprice, 1) * 0.2;
+  // 飞行倾斜（速度方向决定倾斜角）
+  const tilt = Math.atan2(vprice, 3) * 0.15;
   ctx.rotate(tilt);
 
-  // 外发光
-  ctx.shadowBlur = 25;
-  ctx.shadowColor = kiteColor;
+  const isUpColor = '#ff4422';
+  const isUpGlow = '#ff6644';
+  const isDnColor = '#00aacc';
+  const isDnGlow = '#44ddff';
+  const mainColor = isUp ? isUpColor : isDnColor;
+  const glowColor = isUp ? isUpGlow : isDnGlow;
 
-  // 风筝主体（蝴蝶/菱形组合）
-  const ks = 22 + speed * 2;
-  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, ks * 1.2);
-  grad.addColorStop(0, isUp ? '#ff7744' : '#00dddd');
-  grad.addColorStop(0.6, kiteColor);
-  grad.addColorStop(1, isUp ? '#cc2200' : '#006688');
+  // 风筝尺寸（速度越快越大）
+  const ks = 28 + speed * 2;
+
+  // 外发光
+  ctx.shadowBlur = 30 + speed * 5;
+  ctx.shadowColor = glowColor;
+
+  // ── 菱形主体 ──
+  const grad = ctx.createRadialGradient(0, -ks * 0.2, 0, 0, 0, ks);
+  grad.addColorStop(0, isUp ? '#ff7744' : '#22ddff');
+  grad.addColorStop(0.5, mainColor);
+  grad.addColorStop(1, isUp ? '#cc2200' : '#004466');
   ctx.fillStyle = grad;
 
-  // 主菱形
   ctx.beginPath();
-  ctx.moveTo(0, -ks);
-  ctx.bezierCurveTo(ks * 0.5, -ks * 0.4, ks * 0.6, ks * 0.3, 0, ks * 0.5);
-  ctx.bezierCurveTo(-ks * 0.6, ks * 0.3, -ks * 0.5, -ks * 0.4, 0, -ks);
+  ctx.moveTo(0, -ks);           // 上顶点
+  ctx.lineTo(ks * 0.65, 0);    // 右顶点
+  ctx.lineTo(0, ks * 0.5);     // 下顶点
+  ctx.lineTo(-ks * 0.65, 0);   // 左顶点
+  ctx.closePath();
   ctx.fill();
 
-  // 边框高光
-  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  // 白色边框
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  // 风筝骨架（十字）
-  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
-  ctx.lineWidth = 0.5;
+  // ── 十字架骨架 ──
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = 0.8;
+  ctx.globalAlpha = 0.4;
   ctx.beginPath();
+  // 垂直
   ctx.moveTo(0, -ks); ctx.lineTo(0, ks * 0.5);
-  ctx.moveTo(-ks * 0.4, 0); ctx.lineTo(ks * 0.4, 0);
+  // 水平
+  ctx.moveTo(-ks * 0.65, 0); ctx.lineTo(ks * 0.65, 0);
   ctx.stroke();
-
-  // 尾翼飘带（多条，随风飘动）
-  const tailCount = 4;
-  for (let i = 0; i < tailCount; i++) {
-    const offset = (i - tailCount / 2 + 0.5) * ks * 0.18;
-    const tailLen = ks * 0.8 + Math.sin(time * 0.08 + i * 1.2) * 5 + speed * 3;
-    ctx.strokeStyle = kiteColor;
-    ctx.globalAlpha = 0.4 + (i / tailCount) * 0.3;
-    ctx.lineWidth = 1.5 - i * 0.2;
-    ctx.shadowBlur = 4;
-    ctx.beginPath();
-    ctx.moveTo(offset, ks * 0.5);
-    const waveX = Math.sin(time * 0.1 + i * 0.8) * 8;
-    const waveX2 = Math.sin(time * 0.07 + i * 0.5) * 5;
-    ctx.bezierCurveTo(
-      offset + waveX, ks * 0.5 + tailLen * 0.3,
-      offset + waveX2, ks * 0.5 + tailLen * 0.7,
-      offset + waveX * 0.5, ks * 0.5 + tailLen
-    );
-    ctx.stroke();
-  }
   ctx.globalAlpha = 1;
 
-  // 价格标签
+  // ── 对角线骨架 ──
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.beginPath();
+  ctx.moveTo(-ks * 0.46, -ks * 0.46); ctx.lineTo(ks * 0.46, ks * 0.36);
+  ctx.moveTo(ks * 0.46, -ks * 0.46); ctx.lineTo(-ks * 0.46, ks * 0.36);
+  ctx.stroke();
+
+  // ── 中心装饰 ──
+  ctx.beginPath();
+  ctx.arc(0, -ks * 0.1, ks * 0.1, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ctx.fill();
+
+  // ── 尾翼（2条，不是很多条）─────────────────────────────
+  ctx.restore(); // 恢复变换单独处理尾翼
+
+  ctx.save();
+  ctx.translate(x, y + ks * 0.5);
+  ctx.rotate(tilt);
+
+  const tailLen = 35 + speed * 4;
+  const tailOffsets = [-ks * 0.15, ks * 0.15]; // 左尾、右尾
+
+  tailOffsets.forEach((tx, ti) => {
+    const wave1 = Math.sin(time * 0.12 + ti * Math.PI) * 6;
+    const wave2 = Math.sin(time * 0.08 + ti * 1.5) * 4;
+    const wave3 = Math.sin(time * 0.06 + ti * 2) * 3;
+
+    ctx.strokeStyle = mainColor;
+    ctx.lineWidth = 1.5 - ti * 0.3;
+    ctx.globalAlpha = 0.5;
+    ctx.shadowBlur = 4;
+    ctx.shadowColor = mainColor;
+
+    ctx.beginPath();
+    ctx.moveTo(tx, 0);
+    ctx.bezierCurveTo(
+      tx + wave1, tailLen * 0.33,
+      tx + wave2, tailLen * 0.66,
+      tx + wave3, tailLen
+    );
+    ctx.stroke();
+  });
+
+  ctx.restore();
+
+  // ── 价格标签 ──
+  ctx.save();
+  ctx.translate(x, y);
   ctx.shadowBlur = 0;
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 11px monospace';
+  ctx.font = 'bold 12px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(price.toFixed(2), 0, -ks - 6);
-
+  ctx.fillText(price.toFixed(2), 0, -ks - 8);
   ctx.restore();
 }
 
-// ── 绘制价格曲线（K线图风格）────────────────────────────────
-function drawPriceLine(ctx, history, W, H, basePrice, panelColor) {
-  if (history.length < 2) return;
-  const maxH = Math.max(history.length, 60);
-  const step = W / maxH;
-  const startX = W - history.length * step;
+// ── 爆发粒子 ─────────────────────────────────────────────────
+const bursts = [];
 
-  ctx.save();
-  ctx.globalAlpha = 0.35;
-  for (let i = 1; i < history.length; i++) {
-    const x1 = startX + (i - 1) * step;
-    const x2 = startX + i * step;
-    const y1 = priceToY(history[i - 1], H, basePrice);
-    const y2 = priceToY(history[i], H, basePrice);
-    const isUp = history[i] >= history[i - 1];
-    ctx.strokeStyle = isUp ? '#ff6b6b' : '#4ecdc4';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
+function spawnBurst(x, y, color) {
+  for (let i = 0; i < 45; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 3 + Math.random() * 10;
+    bursts.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1,
+      decay: 0.015 + Math.random() * 0.02,
+      size: 2 + Math.random() * 4,
+      color,
+    });
   }
-  ctx.restore();
+  // 环形冲击波
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2;
+    bursts.push({
+      x, y,
+      vx: Math.cos(angle) * 12,
+      vy: Math.sin(angle) * 12,
+      life: 1, decay: 0.05, size: 6, color, ring: true,
+    });
+  }
+  state.flashAlpha = 0.4;
 }
 
-// ── 绘制均线基准线 ───────────────────────────────────────────
-function drawMALine(ctx, history, ma, W, H, basePrice, color) {
-  const maVal = calcMA(history, ma);
-  if (maVal == null) return null;
-  const y = priceToY(maVal, H, basePrice);
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1;
-  ctx.globalAlpha = 0.18;
-  ctx.setLineDash([5, 5]);
-  ctx.beginPath();
-  ctx.moveTo(0, y);
-  ctx.lineTo(W, y);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = color;
-  ctx.globalAlpha = 0.4;
-  ctx.font = '9px monospace';
-  ctx.fillText('MA' + ma + ':' + maVal.toFixed(2), 3, y - 3);
-  ctx.restore();
-  return y;
+function updateBursts() {
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const p = bursts[i];
+    p.x += p.vx; p.y += p.vy;
+    p.vx *= 0.93; p.vy *= 0.93;
+    p.life -= p.decay;
+    if (p.life <= 0) bursts.splice(i, 1);
+  }
 }
 
-// ── 主绘制函数 ────────────────────────────────────────────────
-function drawPanel(panel, canvas, kiteX, kiteY, time) {
-  const ctx = canvas.getContext('2d');
-  const W = canvas.width;
-  const H = canvas.height;
-  const sp = panel.speed;
-  const basePrice = 100;
-
-  ctx.clearRect(0, 0, W, H);
-  drawBg(ctx, W, H, basePrice);
-  drawPriceLine(ctx, panel.history, W, H, basePrice, panel.color);
-
-  // 计算风筝位置（各面板位置相同，但价格缩放不同）
-  const kitePrice = globalKite.price;
-  const kiteYPos = priceToY(kitePrice, H, basePrice);
-  const kiteXPos = W * 0.5;
-
-  // 均线绳
-  const maConfigs = getMAConfigs(sp);
-  const activeMAShake = [];
-  maConfigs.forEach(cfg => {
-    const maY = drawMALine(ctx, panel.history, cfg.ma, W, H, basePrice, cfg.color);
-    if (maY != null) {
-      // 张力
-      const tension = Math.min(Math.abs(kiteYPos - maY) / (H * 0.2), 1) * cfg.tension;
-      drawRope(ctx, W * 0.5, maY, kiteXPos, kiteYPos, cfg, tension);
-      activeMAShake.push({ maY, color: cfg.color, tension });
-    }
-  });
-
-  // 绘制风筝
-  drawKite(ctx, kiteXPos, kiteYPos, kitePrice, basePrice, globalKite.vprice, W, H, time);
-
-  // 断绳闪烁（面板联动）
-  if (globalKite.breakFlash > 0) {
+function drawBursts() {
+  bursts.forEach(p => {
     ctx.save();
-    ctx.globalAlpha = globalKite.breakFlash * 0.3;
-    ctx.fillStyle = '#ffd700';
-    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = p.life * 0.9;
+    if (p.ring) {
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, (1 - p.life) * 120 + 8, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = p.color;
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
-    globalKite.breakFlash -= 0.05;
-    if (globalKite.breakFlash < 0) globalKite.breakFlash = 0;
+  });
+}
+
+// ── 风粒子 ────────────────────────────────────────────────────
+const windPts = [];
+
+function spawnWind(strength) {
+  if (Math.abs(strength) < 0.05) return;
+  const dir = strength > 0 ? -1 : 1;
+  const count = Math.min(Math.abs(strength) * 10, 10);
+  for (let i = 0; i < count; i++) {
+    windPts.push({
+      x: Math.random() * W,
+      y: dir > 0 ? H : 0,
+      vx: (Math.random() - 0.5) * 2,
+      vy: dir * (2 + Math.random() * 4),
+      life: 1,
+      decay: 0.02,
+      color: strength > 0 ? 'rgba(255,100,80,' : 'rgba(0,200,220,',
+    });
   }
 }
 
-// ── 物理引擎 ──────────────────────────────────────────────────
-let lastBreakMA = {};
-let time = 0;
+function updateWindPts() {
+  for (let i = windPts.length - 1; i >= 0; i--) {
+    const p = windPts[i];
+    p.x += p.vx; p.y += p.vy;
+    p.life -= p.decay;
+    if (p.life <= 0 || p.y < -20 || p.y > H + 20) windPts.splice(i, 1);
+  }
+  if (windPts.length > 150) windPts.splice(0, windPts.length - 150);
+}
 
+function drawWindPts() {
+  windPts.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = p.life * 0.5;
+    ctx.fillStyle = p.color + p.life + ')';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+// ── 断绳检测 ─────────────────────────────────────────────────
+let lastBreakPrice = state.price;
+
+function checkBreak() {
+  const ma = calcMA20();
+  if (ma == null || candles.length < 3) return;
+  const prevClose = candles[candles.length - 2].close;
+  const currClose = candles[candles.length - 1].close;
+  const lastB = lastBreakPrice;
+
+  if ((lastB < ma && currClose >= ma) || (lastB > ma && currClose <= ma)) {
+    if (state.time - state.lastBreakTime > 15) {
+      state.lastBreakTime = state.time;
+      state.breakCount++;
+      const kiteX = W * 0.5;
+      const kiteY = priceToY(state.price);
+      spawnBurst(kiteX, kiteY, '#ffe66d');
+    }
+  }
+  lastBreakPrice = currClose;
+}
+
+// ── 物理引擎 ─────────────────────────────────────────────────
 function update() {
-  time++;
+  state.time++;
 
-  // 风力插值（平滑）
-  const windAccel = 0.08;
-  globalKite.wind += (globalKite.windTarget - globalKite.wind) * windAccel;
-  globalKite.wind = Math.max(-1, Math.min(1, globalKite.wind));
+  // 风力平滑插值
+  state.wind += (state.windTarget - state.wind) * 0.06;
+  state.wind = Math.max(-1, Math.min(1, state.wind));
 
-  // 各周期更新历史
-  panels.forEach(p => {
-    if (time % Math.round(3 / p.speed) === 0) {
-      // 加入历史（噪声+主力意图）
-      const noise = (Math.random() - 0.5) * 0.8;
-      const mainForce = globalKite.wind * 2.5 * p.speed;
-      const momentum = p.history.length > 1
-        ? (p.history[p.history.length - 1] - (p.history[p.history.length - 2] || p.history[p.history.length - 1])) * 0.3
-        : 0;
-      const newPrice = p.history.length > 0
-        ? p.history[p.history.length - 1] + noise + mainForce + momentum
-        : 100;
-      p.history.push(Math.max(95, Math.min(105, newPrice)));
-      if (p.history.length > 80) p.history.shift();
-    }
-  });
+  // 价格惯性
+  state.vprice += state.wind * 0.18;
+  state.vprice *= 0.91;
 
-  // 全局价格（各周期的加权平均）
-  const weights = panels.map(p => p.speed);
-  const totalWeight = weights.reduce((a, b) => a + b, 0);
-  globalKite.price = panels.reduce((sum, p, i) => {
-    const last = p.history.length > 0 ? p.history[p.history.length - 1] : 100;
-    return sum + last * weights[i];
-  }, 0) / totalWeight;
-
-  // 全局速度
-  const prev = globalKite.price;
-  // 惯性
-  globalKite.vprice += globalKite.wind * 0.15;
-  globalKite.vprice *= 0.92;
-  // 均线引力（各周期的MA5对全局价格的引力）
-  const mainMA = calcMA(panels[0].history, 5) || 100;
-  const pull = (mainMA - globalKite.price) * 0.015;
-  globalKite.vprice += pull;
-  globalKite.vprice *= 0.95;
-
-  const maxV = 3;
-  globalKite.vprice = Math.max(-maxV, Math.min(maxV, globalKite.vprice));
-  globalKite.price = Math.max(90, Math.min(110, globalKite.price + globalKite.vprice));
-
-  // 断绳检测（1分钟窗口为主）
-  const mainPanel = panels[0];
-  maConfigs = getMAConfigs(1.0);
-  maConfigs.forEach(cfg => {
-    const maVal = calcMA(mainPanel.history, cfg.ma);
-    if (maVal == null) return;
-    const prevPrice = mainPanel.history.length >= 2
-      ? mainPanel.history[mainPanel.history.length - 2]
-      : globalKite.price;
-    const currPrice = mainPanel.history[mainPanel.history.length - 1];
-    const key = cfg.name + '_' + cfg.ma;
-    const lastBreak = lastBreakMA[key] || 0;
-
-    if ((prevPrice < maVal && currPrice >= maVal) ||
-        (prevPrice > maVal && currPrice <= maVal)) {
-      if (time - lastBreak > 20) {
-        lastBreakMA[key] = time;
-        globalKite.breakCount++;
-        globalKite.breakFlash = 1;
-        // 各面板都爆发
-        const kiteX = 450;
-        panels.forEach(p => {
-          const canvas = document.getElementById(p.id);
-          if (canvas) {
-            const rect = canvas.getBoundingClientRect();
-            spawnBurst(canvas.width / 2, canvas.height / 2, cfg.color);
-          }
-        });
-      }
-    }
-  });
-
-  // 拖尾
-  if (Math.abs(globalKite.vprice) > 0.1) {
-    globalKite.trail.push({ price: globalKite.price, alpha: 1 });
-    if (globalKite.trail.length > 40) globalKite.trail.shift();
+  // MA20 引力（当价格远离均线时）
+  const ma = calcMA20();
+  if (ma != null) {
+    const pull = (ma - state.price) * 0.012;
+    state.vprice += pull;
   }
-  globalKite.trail.forEach(t => t.alpha -= 0.025);
-  globalKite.trail = globalKite.trail.filter(t => t.alpha > 0);
 
-  // 风粒子
-  spawnWindParticles(globalKite.wind);
-  updateWindParticles();
-  updateBurst();
+  // 速度限制
+  const maxV = 4;
+  state.vprice = Math.max(-maxV, Math.min(maxV, state.vprice));
+
+  // 价格更新
+  state.price += state.vprice;
+  state.price = Math.max(state.basePrice - 10, Math.min(state.basePrice + 10, state.price));
+
+  // 更新K线
+  updateCandles();
+
+  // 断绳检测
+  checkBreak();
+
+  // 粒子系统
+  spawnWind(state.wind);
+  updateWindPts();
+  updateBursts();
+
+  // 闪屏淡出
+  if (state.flashAlpha > 0) state.flashAlpha -= 0.03;
+
+  // 更新UI
+  updateUI();
 }
 
-// ── 全局绘制（风粒子 + 爆发特效）────────────────────────────
-function drawGlobalEffects() {
-  // 在所有面板上绘制风粒子（叠加层）
-  // 这里简化为在主面板上绘制
-}
-
-// ── UI 更新 ───────────────────────────────────────────────────
 function updateUI() {
-  const strength = Math.abs(globalKite.wind);
-  document.getElementById('wind-fill').style.width = (strength * 100) + '%';
-  document.getElementById('wind-val').textContent = globalKite.wind.toFixed(2);
-  document.getElementById('price-tag').innerHTML =
-    `价格: <span style="color:${globalKite.price>=100?'#ff6b6b':'#4ecdc4'}">${globalKite.price.toFixed(2)}</span>`;
-  document.getElementById('break-tag').textContent = '断绳: ' + globalKite.breakCount;
+  const el = document.getElementById('price-val');
+  const chgEl = document.getElementById('price-chg');
+  el.textContent = state.price.toFixed(2);
+  el.style.color = state.price >= state.basePrice ? '#ff4444' : '#00cccc';
+  const chg = state.price - state.basePrice;
+  const chgStr = (chg >= 0 ? '+' : '') + chg.toFixed(2);
+  chgEl.textContent = chgStr;
+  chgEl.style.color = chg >= 0 ? '#ff4444' : '#00cccc';
+
+  document.getElementById('wind-val').textContent = state.wind.toFixed(2);
+  document.getElementById('wind-bar-fill').style.width = (Math.abs(state.wind) * 100) + '%';
+
+  const ma = calcMA20();
+  document.getElementById('ma20-val').textContent = ma ? ma.toFixed(2) : '—';
+  if (ma != null) {
+    const dev = ((state.price - ma) / ma * 100);
+    const devEl = document.getElementById('dev-val');
+    devEl.textContent = (dev >= 0 ? '+' : '') + dev.toFixed(1) + '%';
+    devEl.style.color = dev >= 0 ? '#ff6b6b' : '#4ecdc4';
+  }
+
+  document.getElementById('break-val').textContent = state.breakCount;
+
+  // 闪屏
+  const flash = document.getElementById('flash');
+  flash.style.opacity = state.flashAlpha;
 }
 
 // ── 主循环 ────────────────────────────────────────────────────
-function loop() {
-  update();
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  drawBackground();
+  drawCandles();
+  const maY = drawMA20();
+  drawKiteRope(maY);
+  drawWindPts();
+  drawBursts();
 
-  panels.forEach(p => {
-    const canvas = document.getElementById(p.id);
-    if (canvas) {
-      drawPanel(p, canvas, 0, 0, time);
-    }
-  });
+  // 风筝位置：屏幕中上方，随价格浮动
+  const kiteX = W * 0.5;
+  const kiteY = priceToY(state.price);
+  drawKite(kiteX, kiteY, state.price, state.vprice);
+}
 
-  // 绘制风粒子（在每个面板上）
-  panels.forEach((p, pi) => {
-    const canvas = document.getElementById(p.id);
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    windParticles.forEach(wp => {
-      // 按面板分配不同密度的粒子
-      if (Math.random() > (1 / panels.length)) return;
-      ctx.save();
-      ctx.globalAlpha = wp.life * 0.6;
-      ctx.fillStyle = wp.color + wp.life + ')';
-      ctx.beginPath();
-      ctx.arc(wp.x * (canvas.width / 900), wp.y * (canvas.height / 560), wp.size, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    });
-    // 爆发粒子
-    burstParticles.forEach(bp => {
-      ctx.save();
-      ctx.globalAlpha = bp.life * 0.9;
-      if (bp.ring) {
-        ctx.strokeStyle = bp.color;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(bp.x * (canvas.width / 900), bp.y * (canvas.height / 560), (1 - bp.life) * 100 + 5, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = bp.color;
-        ctx.shadowBlur = 8;
-        ctx.shadowColor = bp.color;
-        ctx.beginPath();
-        ctx.arc(bp.x * (canvas.width / 900), bp.y * (canvas.height / 560), bp.size * bp.life, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    });
-  });
-
-  updateUI();
+// ── 主循环 ────────────────────────────────────────────────────
+let lastFrame = 0;
+function loop(ts) {
+  const dt = ts - lastFrame;
+  if (dt >= 16) { // ~60fps
+    lastFrame = ts;
+    update();
+    draw();
+  }
   requestAnimationFrame(loop);
 }
 
-// ── 控件设置 ──────────────────────────────────────────────────
-let windDir = 0;
+// ── 控件 ─────────────────────────────────────────────────────
+let keyWind = 0;
 
 window.addEventListener('keydown', e => {
-  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') windDir = 1;
-  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') windDir = -1;
-  if (e.key === 'r' || e.key === 'R') resetAll();
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keyWind = 1;
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keyWind = -1;
+  if (e.key === 'r' || e.key === 'R') reset();
 });
 window.addEventListener('keyup', e => {
-  if (['ArrowUp', 'w', 'W', 'ArrowDown', 's', 'S'].includes(e.key)) windDir = 0;
+  if (['ArrowUp','w','W','ArrowDown','s','S'].includes(e.key)) keyWind = 0;
 });
 
-// 鼠标控制
-let mouseDown = false;
+// 鼠标
+let isMouseDown = false;
 let lastMouseY = 0;
-document.addEventListener('mousedown', e => { mouseDown = true; lastMouseY = e.clientY; });
-document.addEventListener('mouseup', () => mouseDown = false);
-document.addEventListener('mousemove', e => {
-  if (!mouseDown) return;
+
+canvas.addEventListener('mousedown', e => {
+  isMouseDown = true;
+  lastMouseY = e.clientY;
+});
+window.addEventListener('mouseup', () => isMouseDown = false);
+window.addEventListener('mousemove', e => {
+  if (!isMouseDown) return;
   const dy = e.clientY - lastMouseY;
-  globalKite.windTarget -= dy * 0.005;
-  globalKite.windTarget = Math.max(-1, Math.min(1, globalKite.windTarget));
+  state.windTarget -= dy * 0.004;
+  state.windTarget = Math.max(-1, Math.min(1, state.windTarget));
   lastMouseY = e.clientY;
 });
 
-// 触摸控制
-document.addEventListener('touchstart', e => {
-  mouseDown = true;
+// 触摸
+canvas.addEventListener('touchstart', e => {
+  isMouseDown = true;
   lastMouseY = e.touches[0].clientY;
   e.preventDefault();
 }, { passive: false });
-document.addEventListener('touchend', () => mouseDown = false);
-document.addEventListener('touchmove', e => {
-  if (!mouseDown) return;
+canvas.addEventListener('touchend', () => isMouseDown = false);
+canvas.addEventListener('touchmove', e => {
+  if (!isMouseDown) return;
   const dy = e.touches[0].clientY - lastMouseY;
-  globalKite.windTarget -= dy * 0.008;
-  globalKite.windTarget = Math.max(-1, Math.min(1, globalKite.windTarget));
+  state.windTarget -= dy * 0.006;
+  state.windTarget = Math.max(-1, Math.min(1, state.windTarget));
   lastMouseY = e.touches[0].clientY;
   e.preventDefault();
 }, { passive: false });
 
-function resetAll() {
-  globalKite.wind = 0;
-  globalKite.windTarget = 0;
-  globalKite.price = 100;
-  globalKite.vprice = 0;
-  globalKite.breakCount = 0;
-  globalKite.breakFlash = 0;
-  globalKite.trail = [];
-  panels.forEach(p => { p.history = []; });
-  windParticles.length = 0;
-  burstParticles.length = 0;
-  lastBreakMA = {};
+// 持续按键风力
+setInterval(() => {
+  if (keyWind !== 0) {
+    state.windTarget += keyWind * 0.04;
+    state.windTarget = Math.max(-1, Math.min(1, state.windTarget));
+  }
+}, 50);
+
+function reset() {
+  state.wind = 0; state.windTarget = 0;
+  state.price = 100; state.vprice = 0;
+  state.breakCount = 0; state.flashAlpha = 0;
+  candles.length = 0;
+  bursts.length = 0; windPts.length = 0;
+  lastBreakPrice = 100;
+  // 重新初始化
+  for (let i = 0; i < 40; i++) {
+    state.price += (Math.random() - 0.5) * 0.8;
+    state.price = Math.max(95, Math.min(105, state.price));
+    newCandle(state.price);
+  }
+  state.price = 100; state.lastBreakTime = 0;
 }
 
-// ── 初始化面板尺寸 ────────────────────────────────────────────
-function initPanels() {
-  const container = document.getElementById('gameArea');
-  const W = Math.floor((window.innerWidth - 24) / 2);
-  const H = Math.floor((window.innerHeight - 120) / 2);
-  panels.forEach(p => {
-    const canvas = document.getElementById(p.id);
-    canvas.width = Math.max(300, W);
-    canvas.height = Math.max(200, H);
-  });
+// ── 初始化 ───────────────────────────────────────────────────
+function initCanvas() {
+  const main = document.getElementById('main');
+  W = main.clientWidth;
+  H = main.clientHeight;
+  canvas.width = W;
+  canvas.height = H;
 }
 
-// 预填充历史数据
-function initHistory() {
-  let base = 100;
-  panels.forEach(p => {
-    const pts = Math.round(20 / p.speed);
-    for (let i = 0; i < pts; i++) {
-      base += (Math.random() - 0.5) * 1.2;
-      p.history.push(Math.max(95, Math.min(105, base)));
-    }
-  });
+function init() {
+  initCanvas();
+  // 预填充历史K线
+  for (let i = 0; i < 40; i++) {
+    state.price += (Math.random() - 0.5) * 0.8;
+    state.price = Math.max(95, Math.min(105, state.price));
+    newCandle(state.price);
+  }
+  state.price = 100;
+  lastCandleTime = Date.now();
+  requestAnimationFrame(loop);
 }
 
-window.addEventListener('resize', initPanels);
-initPanels();
-initHistory();
-loop();
+window.addEventListener('resize', () => {
+  initCanvas();
+});
+
+init();
 </script>
 </body>
 </html>
